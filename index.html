@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0B0D" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>SistemaDePonto</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="manifest" href="manifest.json" />
+</head>
+<body>
+  <!-- LOGIN -->
+  <div id="screen-login" class="login-page">
+    <div class="login-box">
+      <div class="brand">
+        <div class="dot">⏱</div>
+        <h1>SistemaDePonto</h1>
+        <div class="sub">Digite sua matrícula e senha</div>
+        <div class="ver" id="login-ver">v—</div>
+      </div>
+      <form id="form-login">
+        <label>Matrícula</label>
+        <input id="login-matricula" type="text" autocomplete="username" required />
+        <label>Senha</label>
+        <input id="login-senha" type="password" autocomplete="current-password" required />
+        <button type="submit" class="btn btn-acento" id="btn-login">Entrar</button>
+        <p class="status" id="login-status"></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="screen-app" class="app hidden">
+    <div class="top">
+      <h1 id="app-title">SistemaDePonto</h1>
+      <div class="meta">
+        <span id="app-ver"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-logout" style="margin-left:8px">Sair</button>
+      </div>
+    </div>
+    <div id="view"></div>
+  </div>
+
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
