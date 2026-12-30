@@ -1,4 +1,4 @@
-﻿/**
+/**
  * SistemaDePonto Web — v1.0.24-web (completo, unificado com style_2.css + app_2.js)
  */
 (function () {
@@ -686,13 +686,17 @@
     setView(`<div class="card"><div class="toolbar"><button class="btn btn-sec btn-sm" data-nav="admin">Voltar ao Painel</button></div><h2>🏆 Ranking de Funcionários</h2><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Nome</th><th>Mat.</th><th>Batidas</th></tr></thead><tbody>${ranked.map((f,i)=>`<tr><td>${i+1}</td><td>${esc(f.nome)}</td><td>${esc(f.matricula)}</td><td>${f.bats}</td></tr>`).join("")}</tbody></table></div></div>`);
   }
 
-  async function viewAuditoria(){
-    setView(`<div class="card"><p class="status">Carregando…</p></div>`);
-    const rows=await sb("logs_admin?order=criado_em.desc&limit=100&select=*")||[];
-    setView(`<div class="card"><div class="toolbar"><button class="btn btn-sec btn-sm" data-nav="auditoria">🔄 Atualizar</button><button class="btn btn-sec btn-sm" data-nav="admin">Voltar ao Painel</button></div><h2>📜 HISTÓRICO DE ALTERAÇÕES</h2>${rows.length?rows.map(r=>`<div class="log-item"><div class="when">${fmtDT(r.criado_em)} · ${esc(r.admin_nome||"—")}${r.admin_matricula?" · mat. "+esc(r.admin_matricula):""}${r.computador?" · "+esc(r.computador):""}</div><div class="acao">${esc(r.acao||"")}</div><div class="det">${esc(r.detalhes||"")}${r.funcionario_nome?"
-Funcionário: "+esc(r.funcionario_nome):""}</div></div>`).join(""):`<p class="empty">Nenhuma alteração registrada ainda.</p>`}</div>`);
-  }
-
+async function viewAuditoria(){
+  const rows = await sb("logs_admin?order=criado_em.desc&limit=100&select=*") || [];
+  const html = rows.length
+    ? rows.map(r => {
+        const meta = `${fmtDT(r.criado_em)} · ${esc(r.admin_nome||"-")} (${esc(r.admin_matricula||"")}) · ${esc(r.computador||"")}`;
+        const func = r.funcionario_nome ? `\nFuncionário: ${esc(r.funcionario_nome)}` : "";
+        return `<div class="log-item"><div class="when">${meta}</div><div class="acao">${esc(r.acao||"")}</div><div class="det">${esc(r.detalhes||"")}${func}</div></div>`;
+      }).join("")
+    : `<p class="empty">Nenhuma alteração registrada ainda.</p>`;
+  setView(`<div class="card"><div class="toolbar"><button class="btn btn-sec btn-sm" data-nav="admin">Voltar ao Painel</button><button class="btn btn-sec btn-sm" data-nav="auditoria">Atualizar</button></div><h2>HISTÓRICO DE ALTERAÇÕES</h2>${html}</div>`);
+}
   function nav(route,id){
     if(route==="sair-admin"||route==="logout"){ clearSess(); showLogin(); return; }
     if(!session){ showLogin(); return; }
