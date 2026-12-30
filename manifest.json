@@ -4,16 +4,8 @@
   "description": "Ponto e admin no celular",
   "start_url": "./index.html",
   "display": "standalone",
-<<<<<<< HEAD
-  "background_color": "#0f1419",
-  "theme_color": "#0f1419",
-  "lang": "pt-BR",
-  "orientation": "any"
-}
-=======
   "background_color": "#070709",
   "theme_color": "#070709",
   "lang": "pt-BR",
   "orientation": "any"
 }
->>>>>>> 1ec7fe2 (fix(folha): sabado como hora extra e separacao por folga)
