@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<<<<<<< HEAD
   <meta name="theme-color" content="#0B0B0D" />
+=======
+  <meta name="theme-color" content="#070709" />
+>>>>>>> 1ec7fe2 (fix(folha): sabado como hora extra e separacao por folga)
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>SistemaDePonto</title>
   <link rel="stylesheet" href="css/style.css" />
@@ -33,12 +37,43 @@
   <!-- APP -->
   <div id="screen-app" class="app hidden">
     <div class="top">
+<<<<<<< HEAD
       <h1 id="app-title">SistemaDePonto</h1>
       <div class="meta">
         <span id="app-ver"></span>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-logout" style="margin-left:8px">Sair</button>
       </div>
     </div>
+=======
+      <div class="top-brand">
+        <div class="kicker">Sistema</div>
+        <h1 id="app-title">De Ponto</h1>
+        <div class="sub">Controle de jornada e frequência</div>
+      </div>
+      <div class="top-right">
+        <button type="button" class="pill-ver" id="btn-sobre">Versão 1.0.24 · Sobre</button>
+        <div class="clock-box">
+          <div class="hora" id="top-relogio">--:--:--</div>
+          <div class="data" id="top-data">—</div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Sair</button>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-dots">
+        <span class="status-dot" id="st-net">Internet: Online</span>
+        <span class="status-dot" id="st-sb">Supabase: Online</span>
+        <span class="status-dot" id="st-local">Banco local: Online</span>
+      </div>
+      <div class="status-actions">
+        <button type="button" class="btn-sync" id="btn-sync">Sincronizar agora</button>
+        <span class="pend-label" id="pend-count">Pendências: 0</span>
+      </div>
+    </div>
+    <div class="sync-line" id="sync-status">Sincronização: sem pendências</div>
+
+>>>>>>> 1ec7fe2 (fix(folha): sabado como hora extra e separacao por folga)
     <div id="view"></div>
   </div>
 
