@@ -1,5 +1,5 @@
 /**
- * SistemaDePonto Web — v1.0.30-web (exportação Excel corrigida com SUM + valor calculado)
+ * SistemaDePonto Web — v1.0.31-web (exportação Excel corrigida com SUM + valor calculado)
  */
 (function () {
   "use strict";
@@ -83,7 +83,7 @@
     };
   }
   function labelTipo(t){ return TIPO_L[t]||t; }
-  function fmtHM(dt){ return dt ? dt.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:"America/Sao_Paulo"}) : ""; }
+  function fmtHM(dt){ return dt ? dt.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"}) : ""; }
   function excelTimeFromSeconds(sec){ return (sec === null || sec === undefined || sec < 0) ? null : sec / 86400; }
 
   function diaDef(t){
@@ -800,21 +800,21 @@
         rows.push([
           "","","","",
           "TOTAL",
-          { t: "n", f: `SUM(F${excelStart}:F${excelEnd})`, v: totalNormSec / 86400, z: "[h]:mm:ss" },
-          { t: "n", f: `SUM(G${excelStart}:G${excelEnd})`, v: totalExtraSec / 86400, z: "[h]:mm:ss" },
-          { t: "n", f: `SUM(H${excelStart}:H${excelEnd})`, v: totalAtrasoSec / 86400, z: "[h]:mm:ss" },
+          { t: "n", f: `SUM(F${excelStart}:F${excelEnd})`, v: totalNormSec / 86400, z: "[h]:mm" },
+          { t: "n", f: `SUM(G${excelStart}:G${excelEnd})`, v: totalExtraSec / 86400, z: "[h]:mm" },
+          { t: "n", f: `SUM(H${excelStart}:H${excelEnd})`, v: totalAtrasoSec / 86400, z: "[h]:mm" },
           ""
         ]);
 
         const ws=XLSX.utils.aoa_to_sheet(rows);
         timeFmtRows.forEach(r => {
-          setSheetNumberFormat(ws, r, 5, "[h]:mm:ss");
-          setSheetNumberFormat(ws, r, 6, "[h]:mm:ss");
-          setSheetNumberFormat(ws, r, 7, "[h]:mm:ss");
+          setSheetNumberFormat(ws, r, 5, "[h]:mm");
+          setSheetNumberFormat(ws, r, 6, "[h]:mm");
+          setSheetNumberFormat(ws, r, 7, "[h]:mm");
         });
-        setSheetNumberFormat(ws, totalRowIdx, 5, "[h]:mm:ss");
-        setSheetNumberFormat(ws, totalRowIdx, 6, "[h]:mm:ss");
-        setSheetNumberFormat(ws, totalRowIdx, 7, "[h]:mm:ss");
+        setSheetNumberFormat(ws, totalRowIdx, 5, "[h]:mm");
+        setSheetNumberFormat(ws, totalRowIdx, 6, "[h]:mm");
+        setSheetNumberFormat(ws, totalRowIdx, 7, "[h]:mm");
         ws["!cols"] = [
           {wch:13},{wch:12},{wch:14},{wch:14},{wch:12},{wch:15},{wch:15},{wch:18},{wch:22}
         ];
