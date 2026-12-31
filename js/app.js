@@ -1,5 +1,5 @@
 /**
- * SistemaDePonto Web — v1.0.34-web
+ * SistemaDePonto Web — v1.0.35-web
  * Correções: responsável em branco, HE por retorno antecipado do almoço + soma com HE da saída,
  * auditoria após PATCH, fuso horário, pendências e exportação Excel (SUM + valor calculado)
  */
@@ -134,7 +134,7 @@
     };
   }
   function labelTipo(t) { return TIPO_L[t] || t; }
-  function fmtHM(dt) { return dt ? dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ }) : ""; }
+  function fmtHM(dt) { return dt ? dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: TZ }) : ""; }
   function excelTimeFromSeconds(sec) {
     return (sec === null || sec === undefined || Number.isNaN(sec) || sec < 0) ? null : sec / 86400;
   }
