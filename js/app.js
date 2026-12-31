@@ -1,5 +1,5 @@
 /**
- * SistemaDePonto Web — v1.0.28-web (exportação Excel corrigida com SUM + valor calculado)
+ * SistemaDePonto Web — v1.0.30-web (exportação Excel corrigida com SUM + valor calculado)
  */
 (function () {
   "use strict";
@@ -669,12 +669,12 @@
       for(const func of funcs){
         const regs=registros.filter(r=>r.funcionario_id===func.id);
         const rows=[
-          ["RELATÓRIO INTERNO DE MARCAÇÕES DE PONTO","","","","","","",""],
-          ["Empresa:",empresa,"","","CNPJ/CPF:",cnpj,"",""],
-          ["Funcionário:",func.nome||"","","","Matrícula:",func.matricula||"","",""],
-          ["Horário de trabalho:",resumoHorarioSemana(func),"","","","","",""],
-          ["Mês/Ano:",`${MESES_PT[mes-1]}/${ano}`,"","","","","",""],
-          ["Dia","Entrada","Saída Almoço","Retorno Almoço","Saída","Horas Normais","Horas Extras","Observação"]
+          ["RELATÓRIO INTERNO DE MARCAÇÕES DE PONTO","","","","","","","",""],
+          ["Empresa:",empresa,"","","CNPJ/CPF:",cnpj,"","",""],
+          ["Funcionário:",func.nome||"","","","Matrícula:",func.matricula||"","","",""],
+          ["Horário de trabalho:",resumoHorarioSemana(func),"","","","","","",""],
+          ["Mês/Ano:",`${MESES_PT[mes-1]}/${ano}`,"","","","","","",""],
+          ["Dia","Entrada","Saída Almoço","Retorno Almoço","Saída","Horas Normais","Horas Extras","Atraso Descontado","Observação"]
         ];
         const porDia={};
         for(const reg of regs){
@@ -689,6 +689,7 @@
         const timeFmtRows = [];
         let totalNormSec = 0;
         let totalExtraSec = 0;
+        let totalAtrasoSec = 0;
 
         for(let dia=1;dia<=ultimo;dia++){
           const dataDoDia=new Date(ano,mes-1,dia,12,0,0);
@@ -729,24 +730,46 @@
 
           let normVal = "";
           let extraVal = "";
+          let atrasoVal = "";
+          let atrasoDescSec = 0;
           let obs = isFolga ? "Folga" : "";
 
           if(hasAny && !isComplete){
             obs = "Incompleto";
             normVal = "";
             extraVal = "";
+            atrasoVal = "";
           } else if(isComplete){
-            if(dataDoDia.getDay()===6){
+            if(isSabado){
               normVal = 0;
               extraVal = excelTimeFromSeconds(trab) ?? 0;
+              atrasoVal = 0;
               totalExtraSec += trab;
             } else {
-              const segN = Math.min(trab, esperados);
-              const segE = Math.max(0, trab - esperados);
+              // Regra 1: tolerância de entrada de 5 min (300s). Se passar, desconta 5 min + atraso.
+              // Regra 2: tempo de atraso só pode descontar em hora normal (nunca em hora extra).
+              const hDia = horarioEsperadoDia(func, dataDoDia);
+              const entEspSec = parseHMToSec(hDia?.entrada);
+              const entRealSec = entrada ? (entrada.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:"America/Sao_Paulo"}).split(":").map(Number).reduce((a,v,i)=>a+v*[3600,60,1][i],0)) : null;
+              if(entEspSec !== null && entRealSec !== null){
+                const diffAtraso = entRealSec - entEspSec;
+                if(diffAtraso > 300){
+                  atrasoDescSec = 300 + diffAtraso;
+                }
+              }
+              const esperadosAjustados = Math.max(0, esperados - atrasoDescSec);
+              const segN = Math.min(trab, esperadosAjustados);
+              const segE = Math.max(0, trab - esperadosAjustados);
               normVal = excelTimeFromSeconds(segN) ?? 0;
               extraVal = excelTimeFromSeconds(segE) ?? 0;
+              atrasoVal = excelTimeFromSeconds(atrasoDescSec) ?? 0;
               totalNormSec += segN;
               totalExtraSec += segE;
+              totalAtrasoSec += atrasoDescSec;
+              if(atrasoDescSec > 0){
+                const m = Math.round(atrasoDescSec / 60);
+                obs = obs ? `${obs} · Atraso -${m}m` : `Atraso -${m}m`;
+              }
             }
           }
 
@@ -759,13 +782,14 @@
             saida?fmtHM(saida):"",
             normVal,
             extraVal,
+            atrasoVal,
             obs
           ]);
-          if(typeof normVal === "number" || typeof extraVal === "number"){
+          if(typeof normVal === "number" || typeof extraVal === "number" || typeof atrasoVal === "number"){
             timeFmtRows.push(rowIdx);
           }
           if(isFolga){
-            rows.push(["","","","","","","",""]);
+            rows.push(["","","","","","","","",""]);
           }
         }
 
@@ -778,6 +802,7 @@
           "TOTAL",
           { t: "n", f: `SUM(F${excelStart}:F${excelEnd})`, v: totalNormSec / 86400, z: "[h]:mm:ss" },
           { t: "n", f: `SUM(G${excelStart}:G${excelEnd})`, v: totalExtraSec / 86400, z: "[h]:mm:ss" },
+          { t: "n", f: `SUM(H${excelStart}:H${excelEnd})`, v: totalAtrasoSec / 86400, z: "[h]:mm:ss" },
           ""
         ]);
 
@@ -785,11 +810,13 @@
         timeFmtRows.forEach(r => {
           setSheetNumberFormat(ws, r, 5, "[h]:mm:ss");
           setSheetNumberFormat(ws, r, 6, "[h]:mm:ss");
+          setSheetNumberFormat(ws, r, 7, "[h]:mm:ss");
         });
         setSheetNumberFormat(ws, totalRowIdx, 5, "[h]:mm:ss");
         setSheetNumberFormat(ws, totalRowIdx, 6, "[h]:mm:ss");
+        setSheetNumberFormat(ws, totalRowIdx, 7, "[h]:mm:ss");
         ws["!cols"] = [
-          {wch:13},{wch:12},{wch:14},{wch:14},{wch:12},{wch:15},{wch:15},{wch:15}
+          {wch:13},{wch:12},{wch:14},{wch:14},{wch:12},{wch:15},{wch:15},{wch:18},{wch:22}
         ];
         XLSX.utils.book_append_sheet(wb,ws,(func.nome||"Func").replace(/[\/*?:\[\]]/g," ").slice(0,28)||"Aba");
       }
