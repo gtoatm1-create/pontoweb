@@ -1,6 +1,7 @@
 /**
- * SistemaDePonto Web — v1.0.33-web
- * Correções: auditoria, fuso horário, pendências, exportação Excel (SUM + valor calculado) e assinatura geral
+ * SistemaDePonto Web — v1.0.34-web
+ * Correções: responsável em branco, HE por retorno antecipado do almoço + soma com HE da saída,
+ * auditoria após PATCH, fuso horário, pendências e exportação Excel (SUM + valor calculado)
  */
 (function () {
   "use strict";
@@ -834,7 +835,6 @@
         intervalo2_inicio: "intervalo2_inicio", intervalo2_fim: "intervalo2_fim"
       };
       const emitidoEm = fmtDT(new Date().toISOString());
-      const responsavel = session ? `${session.nome} (mat. ${session.matricula})` : "Sistema Web";
 
       for (const func of funcs) {
         const regs = registros.filter((r) => r.funcionario_id === func.id);
@@ -910,43 +910,54 @@
                 : null;
               const hDia = horarioEsperadoDia(func, dataDoDia);
               const entEspSec = parseHMToSec(hDia?.entrada);
-              const retEspSec = parseHMToSec(hDia?.almoco_retorno || hDia?.almoco_fim);
               const saiEspSec = parseHMToSec(hDia?.saida);
-              const entRealSec = toSecSP(entrada), retRealSec = toSecSP(af), saiRealSec = toSecSP(saida);
+              const entRealSec = toSecSP(entrada), saiRealSec = toSecSP(saida);
 
-              let penEnt = 0;
+              // Intervalo de almoço esperado (padrão 1h = 3600s se não houver intervalo cadastrado)
+              const aiEspSec = parseHMToSec(hDia?.almoco_saida || hDia?.almoco_inicio);
+              const afEspSec = parseHMToSec(hDia?.almoco_retorno || hDia?.almoco_fim);
+              const almocoEsperadoSec = (aiEspSec !== null && afEspSec !== null && afEspSec > aiEspSec)
+                ? (afEspSec - aiEspSec)
+                : 3600;
+              const almocoRealSec = Math.max(0, (af - ai) / 1000);
+
+              // Retorno antecipado do almoço: o tempo que faltou para completar o intervalo vira HE de almoço
+              const heAlmoco = Math.max(0, almocoEsperadoSec - almocoRealSec);
+
+              // Entrada: tolerância 5 min (300s) para atraso
+              let atrasoEntSec = 0;
               if (entEspSec !== null && entRealSec !== null) {
                 const dEnt = entRealSec - entEspSec;
-                if (dEnt > 300) penEnt = 300 + dEnt;
+                if (dEnt > 300) atrasoEntSec = dEnt;
               }
-              let penRet = 0;
-              if (retEspSec !== null && retRealSec !== null) {
-                const dRet = retRealSec - retEspSec;
-                if (dRet > 300) penRet = 300 + dRet;
-              }
-              const somaPen = penEnt + penRet;
-              if (somaPen > 600) atrasoDescSec = somaPen;
 
+              // Saída: tolerância de 5 min (300s) para computar hora extra na saída
               const extraBruta = Math.max(0, trab - esperados);
-              let segE = 0;
+              let heSaida = 0;
               if (saiEspSec !== null && saiRealSec !== null) {
-                if (saiRealSec - saiEspSec > 300) segE = extraBruta;
+                if (saiRealSec - saiEspSec > 300) heSaida = extraBruta;
               } else if (extraBruta > 300) {
-                segE = extraBruta;
+                heSaida = extraBruta;
               }
+
+              // Soma HE do almoço + HE da saída
+              const segE = heAlmoco + heSaida;
+              atrasoDescSec = atrasoEntSec;
 
               const esperadosAjustados = Math.max(0, esperados - atrasoDescSec);
               const segN = Math.max(0, Math.min(trab - segE, esperadosAjustados));
+
               normVal = excelTimeFromSeconds(segN) ?? 0;
               extraVal = excelTimeFromSeconds(segE) ?? 0;
               atrasoVal = excelTimeFromSeconds(atrasoDescSec) ?? 0;
               totalNormSec += segN;
               totalExtraSec += segE;
               totalAtrasoSec += atrasoDescSec;
-              if (atrasoDescSec > 0) {
-                const m = Math.round(atrasoDescSec / 60);
-                obs = obs ? `${obs} · Atraso -${m}m` : `Atraso -${m}m`;
-              }
+
+              const notes = [];
+              if (heAlmoco > 0) notes.push(`HE almoço +${Math.round(heAlmoco / 60)}m`);
+              if (atrasoDescSec > 0) notes.push(`Atraso -${Math.round(atrasoDescSec / 60)}m`);
+              if (notes.length) obs = obs ? `${obs} · ${notes.join(" · ")}` : notes.join(" · ");
             }
           }
 
@@ -973,7 +984,7 @@
           ""
         ]);
 
-        // Bloco de assinatura geral (após a linha TOTAL, fora do SUM)
+        // Bloco de assinatura geral (Responsável em branco)
         const nomeFunc = func.nome || "Funcionário";
         const matFunc = func.matricula || "—";
         rows.push(["", "", "", "", "", "", "", "", ""]);
@@ -984,7 +995,7 @@
           "Emitido em:", emitidoEm
         ]);
         rows.push([
-          "Responsável:", responsavel, "", "",
+          "Responsável:", "", "", "",
           "Assinatura RH:", "___________________________", "",
           "Data:", "____/____/______"
         ]);
