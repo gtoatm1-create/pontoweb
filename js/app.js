@@ -883,7 +883,12 @@
           const isFolga = status === "folga" && !hasAny;
 
           let isComplete = false, trab = 0;
-          if (hasAny) {
+          const punchList = [entrada, ai, af, saida].filter(Boolean).map((d) => d.getTime());
+          const allSamePunch = punchList.length >= 3 && new Set(punchList).size === 1;
+          const lunchEqualsExit = ai && saida && ai.getTime() === saida.getTime();
+          const hasInvalidSeq = allSamePunch || lunchEqualsExit;
+
+          if (hasAny && !hasInvalidSeq) {
             if (isSabado) {
               if (entrada && saida && saida > entrada) { trab = (saida - entrada) / 1000; isComplete = true; }
             } else if (entrada && ai && af && saida && ai > entrada && af >= ai && saida > af) {
@@ -955,8 +960,10 @@
               totalAtrasoSec += atrasoDescSec;
 
               const notes = [];
-              if (heAlmoco > 0) notes.push(`HE almoço +${Math.round(heAlmoco / 60)}m`);
-              if (atrasoDescSec > 0) notes.push(`Atraso -${Math.round(atrasoDescSec / 60)}m`);
+              const heAlmocoMin = Math.round(heAlmoco / 60);
+              const atrasoMin = Math.round(atrasoDescSec / 60);
+              if (heAlmocoMin > 0) notes.push(`HE almoço +${heAlmocoMin}m`);
+              if (atrasoMin > 0) notes.push(`Atraso -${atrasoMin}m`);
               if (notes.length) obs = obs ? `${obs} · ${notes.join(" · ")}` : notes.join(" · ");
             }
           }
@@ -978,9 +985,9 @@
         const excelEnd = totalRowIdx;
         rows.push([
           "", "", "", "", "TOTAL",
-          { t: "n", f: `SUM(F${excelStart}:F${excelEnd})`, v: totalNormSec / 86400, z: "[h]:mm" },
-          { t: "n", f: `SUM(G${excelStart}:G${excelEnd})`, v: totalExtraSec / 86400, z: "[h]:mm" },
-          { t: "n", f: `SUM(H${excelStart}:H${excelEnd})`, v: totalAtrasoSec / 86400, z: "[h]:mm" },
+          { t: "n", f: `SUM(F${excelStart}:F${excelEnd})`, v: totalNormSec / 86400, z: "[h]:mm:ss" },
+          { t: "n", f: `SUM(G${excelStart}:G${excelEnd})`, v: totalExtraSec / 86400, z: "[h]:mm:ss" },
+          { t: "n", f: `SUM(H${excelStart}:H${excelEnd})`, v: totalAtrasoSec / 86400, z: "[h]:mm:ss" },
           ""
         ]);
 
@@ -1007,13 +1014,13 @@
 
         const ws = XLSX.utils.aoa_to_sheet(rows);
         timeFmtRows.forEach((r) => {
-          setSheetNumberFormat(ws, r, 5, "[h]:mm");
-          setSheetNumberFormat(ws, r, 6, "[h]:mm");
-          setSheetNumberFormat(ws, r, 7, "[h]:mm");
+          setSheetNumberFormat(ws, r, 5, "[h]:mm:ss");
+          setSheetNumberFormat(ws, r, 6, "[h]:mm:ss");
+          setSheetNumberFormat(ws, r, 7, "[h]:mm:ss");
         });
-        setSheetNumberFormat(ws, totalRowIdx, 5, "[h]:mm");
-        setSheetNumberFormat(ws, totalRowIdx, 6, "[h]:mm");
-        setSheetNumberFormat(ws, totalRowIdx, 7, "[h]:mm");
+        setSheetNumberFormat(ws, totalRowIdx, 5, "[h]:mm:ss");
+        setSheetNumberFormat(ws, totalRowIdx, 6, "[h]:mm:ss");
+        setSheetNumberFormat(ws, totalRowIdx, 7, "[h]:mm:ss");
         ws["!merges"] = ws["!merges"] || [];
         ws["!merges"].push({ s: { r: sigHeaderRow, c: 0 }, e: { r: sigHeaderRow, c: 3 } });
         ws["!cols"] = [
