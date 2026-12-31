@@ -1,5 +1,5 @@
 /**
- * SistemaDePonto Web — v1.0.27-web (exportação Excel corrigida com SUM + valor calculado)
+ * SistemaDePonto Web — v1.0.28-web (exportação Excel corrigida com SUM + valor calculado)
  */
 (function () {
   "use strict";
@@ -752,7 +752,7 @@
 
           const rowIdx = rows.length;
           rows.push([
-            `${String(dia).padStart(2,"0")}/${String(mes).padStart(2,"0")}`,
+            `${String(dia).padStart(2,"0")}/${String(mes).padStart(2,"0")} ${DIAS_ABREV[dataDoDia.getDay()===0?6:dataDoDia.getDay()-1]}`,
             entrada?fmtHM(entrada):"",
             ai?fmtHM(ai):"",
             af?fmtHM(af):"",
@@ -789,7 +789,7 @@
         setSheetNumberFormat(ws, totalRowIdx, 5, "[h]:mm:ss");
         setSheetNumberFormat(ws, totalRowIdx, 6, "[h]:mm:ss");
         ws["!cols"] = [
-          {wch:8},{wch:12},{wch:14},{wch:14},{wch:12},{wch:15},{wch:15},{wch:15}
+          {wch:13},{wch:12},{wch:14},{wch:14},{wch:12},{wch:15},{wch:15},{wch:15}
         ];
         XLSX.utils.book_append_sheet(wb,ws,(func.nome||"Func").replace(/[\/*?:\[\]]/g," ").slice(0,28)||"Aba");
       }
