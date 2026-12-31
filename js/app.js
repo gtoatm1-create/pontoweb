@@ -1,5 +1,5 @@
 /**
- * SistemaDePonto Web — v1.0.25-web (exportação Excel corrigida)
+ * SistemaDePonto Web — v1.0.26-web (exportação Excel corrigida com SUM + valor calculado)
  */
 (function () {
   "use strict";
@@ -687,6 +687,8 @@
 
         const firstDataRowIndex = rows.length; // 0-based (linha 7 no Excel)
         const timeFmtRows = [];
+        let totalNormSec = 0;
+        let totalExtraSec = 0;
 
         for(let dia=1;dia<=ultimo;dia++){
           const dataDoDia=new Date(ano,mes-1,dia,12,0,0);
@@ -729,11 +731,14 @@
             if(dataDoDia.getDay()===6){
               normVal = 0;
               extraVal = excelTimeFromSeconds(trab) ?? 0;
+              totalExtraSec += trab;
             } else {
               const segN = Math.min(trab, esperados);
               const segE = Math.max(0, trab - esperados);
               normVal = excelTimeFromSeconds(segN) ?? 0;
               extraVal = excelTimeFromSeconds(segE) ?? 0;
+              totalNormSec += segN;
+              totalExtraSec += segE;
             }
           }
 
@@ -763,8 +768,8 @@
         rows.push([
           "","","","",
           "TOTAL",
-          { f: `SUM(F${excelStart}:F${excelEnd})` },
-          { f: `SUM(G${excelStart}:G${excelEnd})` },
+          { t: "n", f: `SUM(F${excelStart}:F${excelEnd})`, v: totalNormSec / 86400, z: "[h]:mm:ss" },
+          { t: "n", f: `SUM(G${excelStart}:G${excelEnd})`, v: totalExtraSec / 86400, z: "[h]:mm:ss" },
           ""
         ]);
 
