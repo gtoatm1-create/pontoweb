@@ -1,5 +1,5 @@
 /**
- * SistemaDePonto Web — v1.0.26-web (exportação Excel corrigida com SUM + valor calculado)
+ * SistemaDePonto Web — v1.0.27-web (exportação Excel corrigida com SUM + valor calculado)
  */
 (function () {
   "use strict";
@@ -696,19 +696,27 @@
           const esperados=segundosEsperados(func,dataDoDia,status);
           const evs=(porDia[dia]||[]).sort((a,b)=>a.dt-b.dt);
           const porTipo={}; evs.forEach(e=>(porTipo[e.tipo]=porTipo[e.tipo]||[]).push(e.dt));
-          const entrada=porTipo.entrada?.[0]||null, ai=porTipo.almoco_inicio?.[0]||null, af=porTipo.almoco_fim?.[0]||null;
-          const saida=porTipo.saida?porTipo.saida[porTipo.saida.length-1]:null;
+          const isSabado = dataDoDia.getDay()===6;
+          let entrada = porTipo.entrada?.[0]||null;
+          let ai = isSabado ? null : (porTipo.almoco_inicio?.[0]||null);
+          let af = isSabado ? null : (porTipo.almoco_fim?.[0]||null);
+          let saida = porTipo.saida ? porTipo.saida[porTipo.saida.length-1] : null;
 
-          const hasAny = !!(entrada||ai||af||saida);
+          // Sábado não tem almoço: a 2ª batida (mesmo se gravada como almoço) é sempre Saída
+          if(isSabado){
+            if(!entrada && evs.length >= 1) entrada = evs[0].dt;
+            if(!saida && evs.length >= 2) saida = evs[evs.length - 1].dt;
+          }
+
+          const hasAny = isSabado ? evs.length > 0 : !!(entrada||ai||af||saida);
           const isFolga = status==="folga" && !hasAny;
 
           let isComplete = false;
           let trab = 0;
           if(hasAny){
-            if(dataDoDia.getDay()===6){
+            if(isSabado){
               if(entrada && saida && saida>entrada){
-                const alm = (ai && af && af>ai) ? (af-ai)/1000 : 0;
-                trab = Math.max(0, (saida-entrada)/1000 - alm);
+                trab = (saida-entrada)/1000;
                 isComplete = true;
               }
             } else {
