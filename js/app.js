@@ -1,5 +1,5 @@
 /**
- * SistemaDePonto Web — v1.0.31-web (exportação Excel corrigida com SUM + valor calculado)
+ * SistemaDePonto Web — v1.0.32-web (exportação Excel corrigida com SUM + valor calculado)
  */
 (function () {
   "use strict";
@@ -746,20 +746,49 @@
               atrasoVal = 0;
               totalExtraSec += trab;
             } else {
-              // Regra 1: tolerância de entrada de 5 min (300s). Se passar, desconta 5 min + atraso.
-              // Regra 2: tempo de atraso só pode descontar em hora normal (nunca em hora extra).
+              const toSecSP = (dt) => dt ? dt.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:"America/Sao_Paulo"}).split(":").map(Number).reduce((a,v,i)=>a+v*[3600,60,1][i],0) : null;
               const hDia = horarioEsperadoDia(func, dataDoDia);
               const entEspSec = parseHMToSec(hDia?.entrada);
-              const entRealSec = entrada ? (entrada.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:"America/Sao_Paulo"}).split(":").map(Number).reduce((a,v,i)=>a+v*[3600,60,1][i],0)) : null;
+              const retEspSec = parseHMToSec(hDia?.almoco_retorno || hDia?.almoco_fim);
+              const saiEspSec = parseHMToSec(hDia?.saida);
+              const entRealSec = toSecSP(entrada);
+              const retRealSec = toSecSP(af);
+              const saiRealSec = toSecSP(saida);
+
+              // Entrada: tolerância 5 min (300s). Se passar, penalidade = 300s + atraso.
+              let penEnt = 0;
               if(entEspSec !== null && entRealSec !== null){
-                const diffAtraso = entRealSec - entEspSec;
-                if(diffAtraso > 300){
-                  atrasoDescSec = 300 + diffAtraso;
-                }
+                const dEnt = entRealSec - entEspSec;
+                if(dEnt > 300) penEnt = 300 + dEnt;
               }
+              // Saída do almoço: sem tolerância de atraso.
+              // Volta do almoço: tolerância 5 min (300s). Se passar, penalidade = 300s + atraso.
+              let penRet = 0;
+              if(retEspSec !== null && retRealSec !== null){
+                const dRet = retRealSec - retEspSec;
+                if(dRet > 300) penRet = 300 + dRet;
+              }
+              // Tolerância geral diária somada: se passar de 10 min (600s), soma e desconta.
+              const somaPen = penEnt + penRet;
+              if(somaPen > 600){
+                atrasoDescSec = somaPen;
+              }
+
+              // Saída: tolerância de 5 min (300s) para começar a computar hora extra.
+              const extraBruta = Math.max(0, trab - esperados);
+              let segE = 0;
+              if(saiEspSec !== null && saiRealSec !== null){
+                const dSai = saiRealSec - saiEspSec;
+                if(dSai > 300){
+                  segE = extraBruta;
+                }
+              } else {
+                if(extraBruta > 300) segE = extraBruta;
+              }
+
+              // Atraso só pode descontar em hora normal (nunca em hora extra).
               const esperadosAjustados = Math.max(0, esperados - atrasoDescSec);
-              const segN = Math.min(trab, esperadosAjustados);
-              const segE = Math.max(0, trab - esperadosAjustados);
+              const segN = Math.min(trab - segE, esperadosAjustados);
               normVal = excelTimeFromSeconds(segN) ?? 0;
               extraVal = excelTimeFromSeconds(segE) ?? 0;
               atrasoVal = excelTimeFromSeconds(atrasoDescSec) ?? 0;
