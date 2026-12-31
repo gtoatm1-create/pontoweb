@@ -1,5 +1,5 @@
 /**
- * SistemaDePonto Web — v1.0.24-web (completo, unificado com style_2.css + app_2.js)
+ * SistemaDePonto Web — v1.0.25-web (exportação Excel corrigida)
  */
 (function () {
   "use strict";
@@ -84,7 +84,7 @@
   }
   function labelTipo(t){ return TIPO_L[t]||t; }
   function fmtHM(dt){ return dt ? dt.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:"America/Sao_Paulo"}) : ""; }
-  function excelTimeFromSeconds(sec){ return (!sec || sec <= 0) ? null : sec / 86400; }
+  function excelTimeFromSeconds(sec){ return (sec === null || sec === undefined || sec < 0) ? null : sec / 86400; }
 
   function diaDef(t){
     return {trabalha:!!t,tem_almoco:!!t,entrada:t?"08:00":null,almoco_saida:t?"12:00":null,almoco_retorno:t?"13:00":null,almoco_inicio:t?"12:00":null,almoco_fim:t?"13:00":null,saida:t?"18:00":null,intervalo2_inicio:null,intervalo2_fim:null};
@@ -102,6 +102,43 @@
   function parseHor(raw){
     try{ const o=typeof raw==="string"?JSON.parse(raw):raw||{}; DIAS.forEach(d=>{if(!o[d])o[d]=diaDef(d!=="domingo");}); return o; }
     catch{ return escala5x2(); }
+  }
+
+  function parseHMToSec(hm){
+    if(!hm || typeof hm !== "string") return null;
+    const p = hm.split(":").map(Number);
+    if(p.length < 2 || p.some(Number.isNaN)) return null;
+    return (p[0]*3600) + (p[1]*60) + (p[2]||0);
+  }
+
+  function horarioEsperadoDia(func,dateObj){
+    const hor=parseHor(func.horarios_semana);
+    const keys=["segunda","terca","quarta","quinta","sexta","sabado","domingo"];
+    return hor[keys[dateObj.getDay()===0?6:dateObj.getDay()-1]]||null;
+  }
+  function statusEscalaDia(func,dateObj){
+    const h=horarioEsperadoDia(func,dateObj);
+    return !h?"sem_escala":(!h.trabalha?"folga":"trabalho");
+  }
+  function segundosEsperados(func,dateObj,status){
+    if(status==="folga") return 0;
+    const wd=dateObj.getDay();
+    if(wd===6) return 0;
+    const h=horarioEsperadoDia(func,dateObj);
+    const e=parseHMToSec(h?.entrada), s=parseHMToSec(h?.saida);
+    if(e!==null && s!==null && s>e){
+      let span=s-e;
+      const ai=parseHMToSec(h?.almoco_saida||h?.almoco_inicio);
+      const af=parseHMToSec(h?.almoco_retorno||h?.almoco_fim);
+      if(ai!==null && af!==null && af>ai) span -= (af-ai);
+      else if(wd>=1 && wd<=5 && span>=8*3600) span -= 3600;
+      return Math.max(0,span);
+    }
+    return (wd>=1&&wd<=5)?8*3600:0;
+  }
+  function resumoHorarioSemana(func){
+    const hor=parseHor(func.horarios_semana), keys=["segunda","terca","quarta","quinta","sexta","sabado","domingo"];
+    return keys.map((k,i)=>{ const h=hor[k]; if(!h||!h.trabalha) return `${DIAS_ABREV[i]} Folga`; return `${DIAS_ABREV[i]} ${(h.entrada||"--:--").slice(0,5)}-${(h.saida||"--:--").slice(0,5)}`; }).join("  ·  ");
   }
 
   function tickTopClock(){
@@ -581,14 +618,6 @@
     setView(`<div class="card"><div class="toolbar"><button class="btn btn-sec btn-sm" data-nav="painel-dia">🔄 Atualizar</button><button class="btn btn-sec btn-sm" data-nav="admin">Voltar ao Painel</button></div><h2>📅 Painel do Dia</h2><p class="note">${fmtDate(new Date().toISOString())}</p><div class="painel-grid">${cards||'<p class="empty">Nenhum funcionário ativo.</p>'}</div></div>`);
   }
 
-  function horarioEsperadoDia(func,dateObj){ const hor=parseHor(func.horarios_semana); const keys=["segunda","terca","quarta","quinta","sexta","sabado","domingo"]; return hor[keys[dateObj.getDay()===0?6:dateObj.getDay()-1]]||null; }
-  function statusEscalaDia(func,dateObj){ const h=horarioEsperadoDia(func,dateObj); return !h?"sem_escala":(!h.trabalha?"folga":"trabalho"); }
-  function segundosEsperados(dateObj,status){ if(status==="folga") return 0; const wd=dateObj.getDay(); if(wd===6) return 0; return (wd>=1&&wd<=5)?8*3600:0; }
-  function resumoHorarioSemana(func){
-    const hor=parseHor(func.horarios_semana), keys=["segunda","terca","quarta","quinta","sexta","sabado","domingo"];
-    return keys.map((k,i)=>{ const h=hor[k]; if(!h||!h.trabalha) return `${DIAS_ABREV[i]} Folga`; return `${DIAS_ABREV[i]} ${(h.entrada||"--:--").slice(0,5)}-${(h.saida||"--:--").slice(0,5)}`; }).join("  ·  ");
-  }
-
   async function viewFolha(){
     if(!cacheFunc.length) await loadFuncs();
     const n=new Date();
@@ -612,6 +641,14 @@
     $("#folha-go").onclick=gerarFolhaExcel;
   }
 
+  function setSheetNumberFormat(ws, rowIndex, colIndex, fmt){
+    const addr = XLSX.utils.encode_cell({r: rowIndex, c: colIndex});
+    const cell = ws[addr];
+    if(!cell) return;
+    if(typeof cell.v === "number") cell.t = "n";
+    cell.z = fmt;
+  }
+
   async function gerarFolhaExcel(){
     const st=$("#folha-st"), out=$("#folha-out");
     if(typeof XLSX==="undefined"){ st.textContent="Biblioteca Excel não carregou."; st.className="status err"; return; }
@@ -628,6 +665,7 @@
       const registros=await sb(`registros_ponto?funcionario_id=in.(${inList})&data_hora=gte.${startISO}&data_hora=lt.${endExclusive}&order=data_hora.asc&select=id,funcionario_id,tipo,data_hora&limit=5000`)||[];
       const wb=XLSX.utils.book_new();
       const rotulosTipo={entrada:"entrada","almoço_inicio":"almoco_inicio",almoco_inicio:"almoco_inicio","almoço_fim":"almoco_fim",almoco_fim:"almoco_fim",saida:"saida",retorno_extra:"retorno_extra",saida_extra:"saida_extra",intervalo2_inicio:"intervalo2_inicio",intervalo2_fim:"intervalo2_fim"};
+
       for(const func of funcs){
         const regs=registros.filter(r=>r.funcionario_id===func.id);
         const rows=[
@@ -646,26 +684,100 @@
           const tipo=rotulosTipo[String(reg.tipo||"").trim().toLowerCase()];
           if(tipo) (porDia[dd]=porDia[dd]||[]).push({dt,tipo});
         }
-        let totN=0, totE=0;
+
+        const firstDataRowIndex = rows.length; // 0-based (linha 7 no Excel)
+        const timeFmtRows = [];
+
         for(let dia=1;dia<=ultimo;dia++){
           const dataDoDia=new Date(ano,mes-1,dia,12,0,0);
           const status=statusEscalaDia(func,dataDoDia);
-          const esperados=segundosEsperados(dataDoDia,status);
+          const esperados=segundosEsperados(func,dataDoDia,status);
           const evs=(porDia[dia]||[]).sort((a,b)=>a.dt-b.dt);
           const porTipo={}; evs.forEach(e=>(porTipo[e.tipo]=porTipo[e.tipo]||[]).push(e.dt));
           const entrada=porTipo.entrada?.[0]||null, ai=porTipo.almoco_inicio?.[0]||null, af=porTipo.almoco_fim?.[0]||null;
           const saida=porTipo.saida?porTipo.saida[porTipo.saida.length-1]:null;
-          const marcas=[["E",entrada],["S",ai],["E",af],["S",saida]].filter(x=>x[1]).sort((a,b)=>a[1]-b[1]);
-          let trab=0, aberta=null;
-          for(const [flag,dtm] of marcas){ if(flag==="E") aberta=dtm; else if(aberta&&dtm>aberta){ trab+=(dtm-aberta)/1000; aberta=null; } }
-          const segN=dataDoDia.getDay()===6?0:Math.min(trab,esperados||trab);
-          const segE=dataDoDia.getDay()===6?trab:Math.max(0,trab-(esperados||trab));
-          totN+=segN; totE+=segE;
-          rows.push([`${String(dia).padStart(2,"0")}/${String(mes).padStart(2,"0")}`,entrada?fmtHM(entrada):"",ai?fmtHM(ai):"",af?fmtHM(af):"",saida?fmtHM(saida):"",excelTimeFromSeconds(segN)||"",excelTimeFromSeconds(segE)||"",status==="folga"?"Folga":""]);
-          if(status==="folga"){ rows.push(["","","","","","","",""]); }
+
+          const hasAny = !!(entrada||ai||af||saida);
+          const isFolga = status==="folga" && !hasAny;
+
+          let isComplete = false;
+          let trab = 0;
+          if(hasAny){
+            if(dataDoDia.getDay()===6){
+              if(entrada && saida && saida>entrada){
+                const alm = (ai && af && af>ai) ? (af-ai)/1000 : 0;
+                trab = Math.max(0, (saida-entrada)/1000 - alm);
+                isComplete = true;
+              }
+            } else {
+              if(entrada && ai && af && saida && ai>entrada && af>=ai && saida>af){
+                trab = ((ai-entrada) + (saida-af))/1000;
+                isComplete = true;
+              }
+            }
+          }
+
+          let normVal = "";
+          let extraVal = "";
+          let obs = isFolga ? "Folga" : "";
+
+          if(hasAny && !isComplete){
+            obs = "Incompleto";
+            normVal = "";
+            extraVal = "";
+          } else if(isComplete){
+            if(dataDoDia.getDay()===6){
+              normVal = 0;
+              extraVal = excelTimeFromSeconds(trab) ?? 0;
+            } else {
+              const segN = Math.min(trab, esperados);
+              const segE = Math.max(0, trab - esperados);
+              normVal = excelTimeFromSeconds(segN) ?? 0;
+              extraVal = excelTimeFromSeconds(segE) ?? 0;
+            }
+          }
+
+          const rowIdx = rows.length;
+          rows.push([
+            `${String(dia).padStart(2,"0")}/${String(mes).padStart(2,"0")}`,
+            entrada?fmtHM(entrada):"",
+            ai?fmtHM(ai):"",
+            af?fmtHM(af):"",
+            saida?fmtHM(saida):"",
+            normVal,
+            extraVal,
+            obs
+          ]);
+          if(typeof normVal === "number" || typeof extraVal === "number"){
+            timeFmtRows.push(rowIdx);
+          }
+          if(isFolga){
+            rows.push(["","","","","","","",""]);
+          }
         }
-        rows.push(["","","","","TOTAL",excelTimeFromSeconds(totN)||0,excelTimeFromSeconds(totE)||0,""]);
+
+        const lastDataRowIndex = rows.length; // 0-based exclusivo para SUM
+        const totalRowIdx = rows.length;
+        const excelStart = firstDataRowIndex + 1;
+        const excelEnd = lastDataRowIndex;
+        rows.push([
+          "","","","",
+          "TOTAL",
+          { f: `SUM(F${excelStart}:F${excelEnd})` },
+          { f: `SUM(G${excelStart}:G${excelEnd})` },
+          ""
+        ]);
+
         const ws=XLSX.utils.aoa_to_sheet(rows);
+        timeFmtRows.forEach(r => {
+          setSheetNumberFormat(ws, r, 5, "[h]:mm:ss");
+          setSheetNumberFormat(ws, r, 6, "[h]:mm:ss");
+        });
+        setSheetNumberFormat(ws, totalRowIdx, 5, "[h]:mm:ss");
+        setSheetNumberFormat(ws, totalRowIdx, 6, "[h]:mm:ss");
+        ws["!cols"] = [
+          {wch:8},{wch:12},{wch:14},{wch:14},{wch:12},{wch:15},{wch:15},{wch:15}
+        ];
         XLSX.utils.book_append_sheet(wb,ws,(func.nome||"Func").replace(/[\/*?:\[\]]/g," ").slice(0,28)||"Aba");
       }
       const nomeArq=`Folha_Ponto_${String(mes).padStart(2,"0")}_${ano}.xlsx`;
