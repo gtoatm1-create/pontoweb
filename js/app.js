@@ -1,5 +1,6 @@
 /**
- * SistemaDePonto Web — v1.0.33-web (correções de auditoria, Excel, fuso e consultas)
+ * SistemaDePonto Web — v1.0.33-web
+ * Correções: auditoria, fuso horário, pendências, exportação Excel (SUM + valor calculado) e assinatura geral
  */
 (function () {
   "use strict";
@@ -793,20 +794,38 @@
 
   async function gerarFolhaExcel() {
     const st = $("#folha-st"), out = $("#folha-out");
-    if (typeof XLSX === "undefined") { st.textContent = "Biblioteca Excel não carregou."; st.className = "status err"; return; }
-    const fid = $("#folha-f").value, mes = +$("#folha-m").value, ano = +$("#folha-a").value;
-    const empresa = $("#folha-emp").value.trim(), cnpj = $("#folha-cnpj").value.trim();
+    if (typeof XLSX === "undefined") {
+      st.textContent = "Biblioteca Excel não carregou.";
+      st.className = "status err";
+      return;
+    }
+    const fid = $("#folha-f").value;
+    const mes = +$("#folha-m").value;
+    const ano = +$("#folha-a").value;
+    const empresa = $("#folha-emp").value.trim();
+    const cnpj = $("#folha-cnpj").value.trim();
+
     const funcs = fid === "__ALL__" ? [...cacheFunc] : cacheFunc.filter((f) => f.id === fid);
-    if (!funcs.length) { st.textContent = "Nenhum funcionário selecionado."; st.className = "status err"; return; }
+    if (!funcs.length) {
+      st.textContent = "Nenhum funcionário selecionado.";
+      st.className = "status err";
+      return;
+    }
+
     st.textContent = "Gerando planilha…";
     st.className = "status";
+
     try {
       const ultimo = new Date(ano, mes, 0).getDate();
       const off = tzOffsetMs();
       const startISO = new Date(Date.UTC(ano, mes - 1, 1, 0, 0, 0) - off).toISOString();
       const endExclusive = new Date(Date.UTC(ano, mes, 1, 0, 0, 0) - off).toISOString();
-      const inList = funcs.map((f) => f.id).join(",");
-      const registros = await sb(`registros_ponto?funcionario_id=in.(${encodeURIComponent(inList)})&data_hora=gte.${encodeURIComponent(startISO)}&data_hora=lt.${encodeURIComponent(endExclusive)}&order=data_hora.asc&select=id,funcionario_id,tipo,data_hora&limit=5000`) || [];
+
+      const inList = funcs.map((f) => `"${String(f.id).replace(/"/g, "")}"`).join(",");
+      const registros = await sb(
+        `registros_ponto?funcionario_id=in.(${encodeURIComponent(inList)})&data_hora=gte.${encodeURIComponent(startISO)}&data_hora=lt.${encodeURIComponent(endExclusive)}&order=data_hora.asc&select=id,funcionario_id,tipo,data_hora&limit=5000`
+      ) || [];
+
       const wb = XLSX.utils.book_new();
       const rotulosTipo = {
         entrada: "entrada", "almoço_inicio": "almoco_inicio", almoco_inicio: "almoco_inicio",
@@ -814,6 +833,8 @@
         retorno_extra: "retorno_extra", saida_extra: "saida_extra",
         intervalo2_inicio: "intervalo2_inicio", intervalo2_fim: "intervalo2_fim"
       };
+      const emitidoEm = fmtDT(new Date().toISOString());
+      const responsavel = session ? `${session.nome} (mat. ${session.matricula})` : "Sistema Web";
 
       for (const func of funcs) {
         const regs = registros.filter((r) => r.funcionario_id === func.id);
@@ -825,6 +846,7 @@
           ["Mês/Ano:", `${MESES_PT[mes - 1]}/${ano}`, "", "", "", "", "", "", ""],
           ["Dia", "Entrada", "Saída Almoço", "Retorno Almoço", "Saída", "Horas Normais", "Horas Extras", "Atraso Descontado", "Observação"]
         ];
+
         const porDia = {};
         for (const reg of regs) {
           const dt = new Date(reg.data_hora);
@@ -845,6 +867,7 @@
           const evs = (porDia[dia] || []).sort((a, b) => a.dt - b.dt);
           const porTipo = {};
           evs.forEach((e) => { (porTipo[e.tipo] = porTipo[e.tipo] || []).push(e.dt); });
+
           const isSabado = dataDoDia.getDay() === 6;
           let entrada = porTipo.entrada?.[0] || null;
           let ai = isSabado ? null : (porTipo.almoco_inicio?.[0] || null);
@@ -881,7 +904,10 @@
               atrasoVal = 0;
               totalExtraSec += trab;
             } else {
-              const toSecSP = (dt) => dt ? dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: TZ }).split(":").map(Number).reduce((a, v, i) => a + v * [3600, 60, 1][i], 0) : null;
+              const toSecSP = (dt) => dt
+                ? dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: TZ })
+                    .split(":").map(Number).reduce((a, v, i) => a + v * [3600, 60, 1][i], 0)
+                : null;
               const hDia = horarioEsperadoDia(func, dataDoDia);
               const entEspSec = parseHMToSec(hDia?.entrada);
               const retEspSec = parseHMToSec(hDia?.almoco_retorno || hDia?.almoco_fim);
@@ -910,7 +936,7 @@
               }
 
               const esperadosAjustados = Math.max(0, esperados - atrasoDescSec);
-              const segN = Math.min(trab - segE, esperadosAjustados);
+              const segN = Math.max(0, Math.min(trab - segE, esperadosAjustados));
               normVal = excelTimeFromSeconds(segN) ?? 0;
               extraVal = excelTimeFromSeconds(segE) ?? 0;
               atrasoVal = excelTimeFromSeconds(atrasoDescSec) ?? 0;
@@ -947,6 +973,27 @@
           ""
         ]);
 
+        // Bloco de assinatura geral (após a linha TOTAL, fora do SUM)
+        const nomeFunc = func.nome || "Funcionário";
+        const matFunc = func.matricula || "—";
+        rows.push(["", "", "", "", "", "", "", "", ""]);
+        const sigHeaderRow = rows.length;
+        rows.push([
+          "ASSINATURA GERAL DO PERÍODO", "", "", "",
+          "Competência:", `${MESES_PT[mes - 1]}/${ano}`, "",
+          "Emitido em:", emitidoEm
+        ]);
+        rows.push([
+          "Responsável:", responsavel, "", "",
+          "Assinatura RH:", "___________________________", "",
+          "Data:", "____/____/______"
+        ]);
+        rows.push([
+          "Colaborador:", `${nomeFunc} (Mat. ${matFunc})`, "", "",
+          "Assinatura:", "___________________________", "",
+          "Data:", "____/____/______"
+        ]);
+
         const ws = XLSX.utils.aoa_to_sheet(rows);
         timeFmtRows.forEach((r) => {
           setSheetNumberFormat(ws, r, 5, "[h]:mm");
@@ -956,12 +1003,15 @@
         setSheetNumberFormat(ws, totalRowIdx, 5, "[h]:mm");
         setSheetNumberFormat(ws, totalRowIdx, 6, "[h]:mm");
         setSheetNumberFormat(ws, totalRowIdx, 7, "[h]:mm");
+        ws["!merges"] = ws["!merges"] || [];
+        ws["!merges"].push({ s: { r: sigHeaderRow, c: 0 }, e: { r: sigHeaderRow, c: 3 } });
         ws["!cols"] = [
           { wch: 13 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 12 },
-          { wch: 15 }, { wch: 15 }, { wch: 18 }, { wch: 22 }
+          { wch: 15 }, { wch: 15 }, { wch: 18 }, { wch: 28 }
         ];
         XLSX.utils.book_append_sheet(wb, ws, (func.nome || "Func").replace(/[/*?:\[\]]/g, " ").slice(0, 28) || "Aba");
       }
+
       const nomeArq = `Folha_Ponto_${String(mes).padStart(2, "0")}_${ano}.xlsx`;
       XLSX.writeFile(wb, nomeArq);
       out.innerHTML = `<p class="status ok">✓ Arquivo gerado: <strong>${esc(nomeArq)}</strong></p>`;
